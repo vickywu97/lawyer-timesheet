@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+build/
+dist/
+
+# 本地数据库（用户计时数据，不应入库）
+timesheet.db
+*.db
+*.sqlite
+*.sqlite3
+
+# 生成物（手动导出的示例账单，重新生成即可，不入库）
+demo账单.md
+*.账单.md
+*.export.md

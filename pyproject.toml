@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lawyer-timesheet"
+version = "0.1.0"
+description = "律师计时与账单器 — 本地优先、零依赖的中国律师计时/计费 CLI（作品集演示）"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Vicky Wu", email = "vickywu97@163.com" }]
+keywords = ["legal", "timesheet", "billing", "lawyer", "china", "cli"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/vickywu97/lawyer-timesheet"
+LinkedIn = "https://www.linkedin.com/in/wuyitong"
+
+[project.scripts]
+lawyer-timesheet = "timesheet:main"
+
+[tool.setuptools]
+py-modules = ["timesheet"]
