@@ -170,6 +170,44 @@ class TestTimesheet(unittest.TestCase):
         self.assertIn("计时报告", r.stdout)
         self.assertIn("价税合计", r.stdout)
 
+    # ---- V2：事项智能归类 ----
+    def test_report_category_subtotal(self):
+        run("start", "--case", "C1", "--client", "K1", "--task", "起草合同",
+            "--rate", "800", db=self.db)
+        run("stop", "--note", "完成", db=self.db)
+        r = run("report", "--case", "C1", db=self.db)
+        self.assertIn("文书起草", r.stdout)   # 关键词「起草/合同」→ 文书起草
+        self.assertIn("分类小计", r.stdout)
+
+    def test_classify_client_meeting(self):
+        run("start", "--case", "C2", "--client", "K2", "--task", "会见客户",
+            "--rate", "800", db=self.db)
+        run("stop", db=self.db)
+        conn = sqlite3.connect(self.db)
+        cat = conn.execute("SELECT category FROM entries WHERE id=1").fetchone()[0]
+        conn.close()
+        self.assertEqual(cat, "客户沟通")     # 关键词「会见」→ 客户沟通
+
+    # ---- V2：移动端 / 快速捕获 ----
+    def test_log_creates_completed_entry(self):
+        r = run("log", "--case", "C1", "--client", "K1", "--task", "起草合同",
+                "--start", "2026-08-30 14:00", "--end", "2026-08-30 16:30", db=self.db)
+        self.assertIn("[log]", r.stdout)
+        conn = sqlite3.connect(self.db)
+        row = conn.execute("SELECT duration, category FROM entries WHERE id=1").fetchone()
+        conn.close()
+        self.assertAlmostEqual(row[0], 2.5 * 3600, delta=1)   # 2.5h
+        self.assertEqual(row[1], "文书起草")
+
+    def test_quick_start_creates_active_entry(self):
+        r = run("quick", "--line", "案件001 客户甲 起草起诉状", db=self.db)
+        self.assertIn("[quick-start]", r.stdout)
+        self.assertIn("文书起草", r.stdout)
+        conn = sqlite3.connect(self.db)
+        end = conn.execute("SELECT end_ts FROM entries WHERE id=1").fetchone()[0]
+        conn.close()
+        self.assertIsNone(end)   # quick 起计时，尚未 stop
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

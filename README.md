@@ -5,8 +5,10 @@
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org)
 [![Zero-dep](https://img.shields.io/badge/deps-zero-brightgreen.svg)](timesheet.py)
 [![English README](https://img.shields.io/badge/README-English-blue)](README_EN.md)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://vickywu97.github.io/lawyer-timesheet/)
 
 > 📘 English version: [README_EN.md](README_EN.md)
+> 📖 文档站（GitHub Pages）：[vickywu97.github.io/lawyer-timesheet](https://vickywu97.github.io/lawyer-timesheet/)
 
 > 本地优先、零依赖的中国律师**计时 / 计费 CLI**（作品集演示 artifact）。
 > 由一份「项目构思草稿」落实而来的**可运行**工具——不是虚构示意，是能 `python3 timesheet.py` 跑起来的真东西。
@@ -33,6 +35,8 @@
 - **Git 友好审计轨迹**：每条记录不可变 + 内容哈希；`audit` 表哈希链可回放，证明「这段时间在干 X」
 - **中国税法原生**：价税分离、免税标记（如法律援助）、跨境分包预提所得税提示
 - **委托合同感知**：费率上限 / 预算阈值超阈预警
+- **事项智能归类**：基于关键词规则表自动给事项打业务类别（文书起草 / 客户沟通 / 庭审出庭 / 法律检索 / 内部管理），报告与账单按类小计（纯标准库、零 ML）
+- **移动端 / 快速捕获**：`log` 补录已完成时段（手机先记、桌面后同步）、`quick` 单行起停（手机听写后粘贴即计时）；语音以「手机听写转录文本入 note」方式接入，不做伪 ASR
 - **可辩护账单**：开始 / 结束 / 时长 / 事项 / 关联案件 / 客户确认哈希
 
 ## 安装
@@ -69,6 +73,14 @@ python3 timesheet.py confirm --id 1
 
 # 6) 审计回放（验证所有记录未被篡改、审计链完整）
 python3 timesheet.py audit
+
+# 7) V2 · 移动端 / 快速捕获
+# 7a) 手机先记下时段，回到桌面后补录（显式起止时间）
+python3 timesheet.py log --case 案件001 --client 客户甲 --task 起草合同 \
+  --start "2026-08-30 09:00" --end "2026-08-30 11:30"
+# 7b) 手机听写一句「案件 客户 事项…」，粘贴即起计时
+python3 timesheet.py quick --line "案件001 客户甲 会见沟通方案"
+python3 timesheet.py stop   # 同端结束时 stop 即可
 ```
 
 ## 命令一览
@@ -83,10 +95,12 @@ python3 timesheet.py audit
 | `config` | 设置 `default_rate` / `vat_rate` / `currency` |
 | `case` | 设案件级 费率上限 / 预算 / 类型 / 跨境 |
 | `confirm` | 为客户确认生成确认哈希 |
+| `log` | 补录已完成时段（移动端先记、桌面后同步；显式起止时间） |
+| `quick` | 单行快速起停：`quick 案件 客户 事项…`（移动端 / 语音听写后粘贴） |
 
 ## 数据模型（SQLite）
 
-- `entries(id, case, client, task, start, end, duration, note, rate, tax_exempt, hash, confirmed, confirm_hash)`
+- `entries(id, case, client, task, start, end, duration, note, rate, tax_exempt, hash, confirmed, confirm_hash, category)` — `category` 为事项智能归类结果（文书起草 / 客户沟通 / 庭审出庭 / 法律检索 / 内部管理 / 其他）
 - `audit(seq, op, entry_id, at_ts, entry_hash, chain_hash)` — 追加式哈希链（可回放、防篡改）
 - `config(key, value)` / `case_cfg(case, rate_ceiling, budget_threshold, case_type, cross_border)`
 
@@ -106,8 +120,8 @@ python3 timesheet.py audit
 
 ## 路线图（源自构思）
 
-- **MVP（本仓库）**：CLI + SQLite + 审计轨迹 + 价税分离账单
-- **V2**：语音 / 移动端 + 事项智能归类
+- **MVP**：CLI + SQLite + 审计轨迹 + 价税分离账单 ✅（v1.0.0）
+- **V2（本仓库已落地）**：事项智能归类 + 移动端 / 快速捕获（`log` / `quick` + 语音转录接入）✅（v2.0.0）
 - **V3**：客户自助确认门户 + 模板账单
 - **V4（谨慎）**：信托 / 保管款会计 + 税控对接（须资质授权）
 

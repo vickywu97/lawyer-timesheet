@@ -41,6 +41,31 @@ DISCLAIMER = (
     "及最新税务规定，并以执业律师判断为准。"
 )
 
+# 事项智能归类（关键词规则表 —— 纯标准库、零 ML / 零依赖；
+# 分类仅作计费归类辅助，**不判断法律性质**，也不替代执业律师定性）。
+# 顺序即优先级：靠前的类别先命中。扫描范围仅 task + note（不含 client，
+# 避免「客户甲」之类客户名误触发「客户沟通」）。
+CATEGORY_RULES = [
+    ("庭审出庭", ("庭审", "出庭", "开庭", "质证", "辩论", "调解", "仲裁", "听证")),
+    ("文书起草", ("起草", "撰写", "合同", "文书", "起诉状", "答辩状", "代理词",
+                  "法律意见书", "备忘录", "意见书", "上诉状", "申请书", "代理手续")),
+    ("客户沟通", ("会见", "沟通", "电话", "会议", "会谈", "咨询", "答复", "回复",
+                  "微信", "邮件", "谈判", "磋商")),
+    ("法律检索", ("检索", "研究", "调研", "查阅", "分析", "论证", "梳理", "比对", "审阅")),
+    ("内部管理", ("归档", "内部", "学习", "培训", "报告", "汇报", "整理", "例会", "财务", "报销")),
+]
+DEFAULT_CATEGORY = "其他"
+
+
+def classify(task, note=""):
+    text = f"{task or ''} {note or ''}"
+    for cat, kws in CATEGORY_RULES:
+        for kw in kws:
+            if kw in text:
+                return cat
+    return DEFAULT_CATEGORY
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS entries (
@@ -56,7 +81,8 @@ CREATE TABLE IF NOT EXISTS entries (
     tax_exempt  INTEGER DEFAULT 0,
     hash        TEXT,
     confirmed   INTEGER DEFAULT 0,
-    confirm_hash TEXT
+    confirm_hash TEXT,
+    category     TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS audit (
     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -137,6 +163,10 @@ def connect(db_path):
     conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
     conn.execute("INSERT OR IGNORE INTO config(key,value) VALUES('vat_rate',?)", (str(VAT_RATE_DEFAULT),))
     conn.execute("INSERT OR IGNORE INTO config(key,value) VALUES('currency',?)", (CURRENCY,))
+    # 增量迁移：兼容旧库（无 category 列时追加，避免破坏已有数据）
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(entries)")]
+    if "category" not in cols:
+        conn.execute("ALTER TABLE entries ADD COLUMN category TEXT DEFAULT ''")
     conn.commit()
     return conn
 
@@ -202,7 +232,7 @@ def warn_case(conn, case, client, rate, amount):
 # --------------------------------------------------------------------------- #
 def query_entries(conn, args):
     sql = ("SELECT id, case_ref, client, task, start_ts, end_ts, duration, note, rate, "
-           "tax_exempt, hash, confirmed FROM entries WHERE 1=1")
+           "tax_exempt, hash, confirmed, category FROM entries WHERE 1=1")
     params = []
     if args.case:
         sql += " AND case_ref=?"
@@ -233,7 +263,7 @@ def query_entries(conn, args):
         out.append(dict(
             id=r[0], case=r[1], client=r[2], task=r[3], start=r[4], end=r[5],
             duration=dur, hours=hours, note=r[7], rate=r[8], exempt=r[9],
-            hash=r[10], confirmed=r[11], gross=gross, net=net, tax=tax,
+            hash=r[10], confirmed=r[11], category=r[12], gross=gross, net=net, tax=tax,
         ))
     return out
 
@@ -248,11 +278,12 @@ def cmd_start(args, conn):
     rate = args.rate if args.rate is not None else float(get_cfg(conn, "default_rate", 0) or 0)
     rate = round(rate, 2)
     note = args.note or ""
+    cat = classify(args.task, note)
     start = now_ts()
     cur = conn.execute(
-        "INSERT INTO entries(case_ref, client, task, start_ts, end_ts, duration, note, rate, tax_exempt) "
-        "VALUES(?,?,?,?,NULL,NULL,?,?,?)",
-        (args.case, args.client, args.task, start, note, rate, 1 if args.exempt else 0),
+        "INSERT INTO entries(case_ref, client, task, start_ts, end_ts, duration, note, rate, tax_exempt, category) "
+        "VALUES(?,?,?,?,NULL,NULL,?,?,?,?)",
+        (args.case, args.client, args.task, start, note, rate, 1 if args.exempt else 0, cat),
     )
     eid = cur.lastrowid
     h = entry_hash(args.case, args.client, args.task, start, None, None, note, rate, 1 if args.exempt else 0)
@@ -275,10 +306,11 @@ def cmd_stop(args, conn):
     dur = end - start
     note2 = (args.note or "").strip()
     final_note = (note + (" " if note and note2 else "") + note2).strip()
+    cat = classify(task, final_note)
     h = entry_hash(case, client, task, start, end, dur, final_note, rate, exempt)
     conn.execute(
-        "UPDATE entries SET end_ts=?, duration=?, note=?, hash=? WHERE id=?",
-        (end, dur, final_note, h, eid),
+        "UPDATE entries SET end_ts=?, duration=?, note=?, hash=?, category=? WHERE id=?",
+        (end, dur, final_note, h, cat, eid),
     )
     append_audit(conn, "STOP", eid, h)
     conn.commit()
@@ -305,13 +337,22 @@ def cmd_report(args, conn):
     tot_g = tot_n = tot_t = 0.0
     for (case, client), rs in groups.items():
         print(f"## {case} / {client}")
-        print(f"{'id':>3}  {'日期':<10} {'事项':<10} {'时长':>8} {'费率':>9} {'价税合计':>13}  确认")
+        print(f"{'id':>3}  {'日期':<10} {'事项':<10} {'时长':>8} {'费率':>9} {'价税合计':>13}  确认  分类")
         g = n = t = 0.0
         for r in rs:
             print(f"{r['id']:>3}  {iso(r['start'])[:10]:<10} {r['task']:<10} "
                   f"{r['hours']:>6.2f}h {('¥%d'%r['rate']):>9} {money(r['gross']):>13}  "
-                  f"{'✓' if r['confirmed'] else '—'}")
+                  f"{'✓' if r['confirmed'] else '—'}  {r['category'] or '其他'}")
             g += r["gross"]; n += r["net"]; t += r["tax"]
+        # 事项智能归类小计（同一案件/客户内按业务类别聚合）
+        by_cat = {}
+        for r in rs:
+            key = r["category"] or "其他"
+            by_cat.setdefault(key, [0.0, 0.0, 0.0])
+            c = by_cat[key]
+            c[0] += r["gross"]; c[1] += r["net"]; c[2] += r["tax"]
+        cat_line = " · ".join(f"{k} {money(v[0])}" for k, v in sorted(by_cat.items()))
+        print(f"    分类小计：{cat_line}")
         print(f"    小计：不含税 {money(n)} ＋ 税额 {money(t)} ＝ 价税合计 {money(g)}")
         maxrate = max(r["rate"] for r in rs)
         warn_case(conn, case, client, maxrate, g)
@@ -329,7 +370,7 @@ def cmd_export(args, conn):
 
 
 def write_csv(rows, out):
-    fields = ["id", "case", "client", "task", "start", "end", "duration_min", "note",
+    fields = ["id", "case", "client", "task", "category", "start", "end", "duration_min", "note",
               "rate", "tax_exempt", "net_amount", "tax_amount", "gross_amount", "confirmed", "hash"]
     f = open(out, "w", newline="", encoding="utf-8") if out else sys.stdout
     try:
@@ -337,7 +378,7 @@ def write_csv(rows, out):
         w.writerow(fields)
         for r in rows:
             w.writerow([
-                r["id"], r["case"], r["client"], r["task"], iso(r["start"]),
+                r["id"], r["case"], r["client"], r["task"], r["category"] or "其他", iso(r["start"]),
                 iso(r["end"]) if r["end"] else "",
                 round(r["duration"] / 60, 2) if r["duration"] else "",
                 r["note"], r["rate"], r["exempt"],
@@ -362,12 +403,12 @@ def write_md(rows, out, conn):
     total_g = total_n = total_t = 0.0
     for client, rs in groups.items():
         L.append(f"## 客户：{client}\n")
-        L.append("| 日期 | 案件 | 事项 | 时长 | 费率 | 不含税 | 税额 | 价税合计 | 确认 |")
-        L.append("|---|---|---|---|---|---|---|---|---|")
+        L.append("| 日期 | 案件 | 事项 | 分类 | 时长 | 费率 | 不含税 | 税额 | 价税合计 | 确认 |")
+        L.append("|---|---|---|---|---|---|---|---|---|---|")
         cg = cn = ct = 0.0
         for r in rs:
             L.append(
-                f"| {iso(r['start'])[:10]} | {r['case']} | {r['task']} | {r['hours']:.2f}h | "
+                f"| {iso(r['start'])[:10]} | {r['case']} | {r['task']} | {r['category'] or '其他'} | {r['hours']:.2f}h | "
                 f"¥{r['rate']:.0f}/h | {money(r['net'])} | {money(r['tax'])} | {money(r['gross'])} | "
                 f"{'✓' if r['confirmed'] else '—'} |"
             )
@@ -442,6 +483,65 @@ def cmd_confirm(args, conn):
     print(f"[confirm] id={args.id} 确认哈希={ch[:16]}…（客户认可该时段计费的凭证）")
 
 
+def cmd_log(args, conn):
+    """补录已完成时段：用于移动端先记、回到桌面后再同步（显式起止时间）。"""
+    try:
+        start = datetime.strptime(args.start, "%Y-%m-%d %H:%M").timestamp()
+        end = datetime.strptime(args.end, "%Y-%m-%d %H:%M").timestamp()
+    except Exception:
+        die(f"--start/--end 格式应为 'YYYY-MM-DD HH:MM'，收到：{args.start!r}/{args.end!r}")
+    if end <= start:
+        die("结束时间须晚于开始时间。")
+    dur = end - start
+    rate = args.rate if args.rate is not None else float(get_cfg(conn, "default_rate", 0) or 0)
+    rate = round(rate, 2)
+    note = args.note or ""
+    cat = classify(args.task, note)
+    h = entry_hash(args.case, args.client, args.task, start, end, dur, note, rate, 1 if args.exempt else 0)
+    cur = conn.execute(
+        "INSERT INTO entries(case_ref, client, task, start_ts, end_ts, duration, note, rate, tax_exempt, hash, category) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (args.case, args.client, args.task, start, end, dur, note, rate, 1 if args.exempt else 0, h, cat),
+    )
+    eid = cur.lastrowid
+    append_audit(conn, "LOG", eid, h)
+    conn.commit()
+    hours = dur / 3600.0
+    gross, net, tax = billing(hours, rate, args.exempt, float(get_cfg(conn, "vat_rate", VAT_RATE_DEFAULT) or VAT_RATE_DEFAULT))
+    print(f"[log] id={eid} case={args.case} client={args.client} task={args.task} "
+          f"{fmt_dur(dur)} ({hours:.2f}h) 价税合计 {money(gross)} （不含税 {money(net)} + 税 {money(tax)}）")
+    warn_case(conn, args.case, args.client, rate, gross)
+
+
+def cmd_quick(args, conn):
+    """单行快速起停：手机听写 / 便签里写一句『案件 客户 事项…』，粘贴即起计时。"""
+    toks = (args.line or "").split()
+    if len(toks) < 3:
+        die("quick 需至少 3 个词：案件 客户 事项（其余词并入事项）。例如：quick 案件001 客户甲 起草起诉状")
+    case, client = toks[0], toks[1]
+    task = " ".join(toks[2:])
+    active = conn.execute("SELECT id FROM entries WHERE end_ts IS NULL").fetchone()
+    if active and not args.force:
+        die(f"已有进行中的计时 (id={active[0]})，请先 stop，或用 --force 覆盖重新开始。")
+    rate = args.rate if args.rate is not None else float(get_cfg(conn, "default_rate", 0) or 0)
+    rate = round(rate, 2)
+    note = args.note or ""
+    cat = classify(task, note)
+    start = now_ts()
+    cur = conn.execute(
+        "INSERT INTO entries(case_ref, client, task, start_ts, end_ts, duration, note, rate, tax_exempt, category) "
+        "VALUES(?,?,?,?,NULL,NULL,?,?,?,?)",
+        (case, client, task, start, note, rate, 1 if args.exempt else 0, cat),
+    )
+    eid = cur.lastrowid
+    h = entry_hash(case, client, task, start, None, None, note, rate, 1 if args.exempt else 0)
+    conn.execute("UPDATE entries SET hash=? WHERE id=?", (h, eid))
+    append_audit(conn, "QUICK_START", eid, h)
+    conn.commit()
+    print(f"[quick-start] id={eid} case={case} client={client} task={task} "
+          f"rate={money(rate)}/h 分类={cat} @ {iso(start)}")
+
+
 # --------------------------------------------------------------------------- #
 # CLI 解析
 # --------------------------------------------------------------------------- #
@@ -451,7 +551,7 @@ def build_parser():
         description="律师计时与账单器（本地优先 / 零依赖 / 中国税法原生）",
     )
     p.add_argument("--db", default=DEFAULT_DB, help="SQLite 数据库路径（默认 ./timesheet.db）")
-    p.add_argument("--version", action="version", version="lawyer-timesheet 1.0.0")
+    p.add_argument("--version", action="version", version="lawyer-timesheet 2.0.0")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("start", help="开始计时")
@@ -501,6 +601,25 @@ def build_parser():
     s = sub.add_parser("confirm", help="为客户确认生成确认哈希")
     s.add_argument("--id", type=int, required=True)
     s.set_defaults(func=cmd_confirm)
+
+    s = sub.add_parser("log", help="补录已完成时段（移动端先记、桌面后同步；显式起止时间）")
+    s.add_argument("--case", required=True)
+    s.add_argument("--client", required=True)
+    s.add_argument("--task", required=True)
+    s.add_argument("--start", required=True, help="开始时间 'YYYY-MM-DD HH:MM'")
+    s.add_argument("--end", required=True, help="结束时间 'YYYY-MM-DD HH:MM'")
+    s.add_argument("--rate", type=float, help="费率（元/小时）；缺省用 config.default_rate")
+    s.add_argument("--note")
+    s.add_argument("--exempt", action="store_true", help="标记免税（如法律援助）")
+    s.set_defaults(func=cmd_log)
+
+    s = sub.add_parser("quick", help="单行快速起停：quick 案件 客户 事项…（移动端/语音听写后粘贴）")
+    s.add_argument("--line", required=True, help="一行：'案件 客户 事项（其余词并入事项）'")
+    s.add_argument("--rate", type=float, help="费率（元/小时）；缺省用 config.default_rate")
+    s.add_argument("--note")
+    s.add_argument("--exempt", action="store_true", help="标记免税（如法律援助）")
+    s.add_argument("--force", action="store_true", help="已有进行中计时时强制重新开始")
+    s.set_defaults(func=cmd_quick)
 
     return p
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lawyer-timesheet"
-version = "0.1.0"
+version = "2.0.0"
 description = "律师计时与账单器 — 本地优先、零依赖的中国律师计时/计费 CLI（作品集演示）"
 readme = "README.md"
 requires-python = ">=3.8"

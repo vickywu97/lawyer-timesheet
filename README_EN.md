@@ -38,6 +38,8 @@
 - **Git-friendly audit trail** — immutable entries + content hash; `audit` table hash chain is replayable, proves "this time was on X"
 - **China-tax native** — price/tax separation, tax-exempt flag (e.g. legal aid), cross-border withholding-tax hint
 - **Engagement-contract aware** — rate-ceiling / budget-threshold breach warnings
+- **Intelligent task categorization** — keyword rule table auto-tags each entry (文书起草/drafting · 客户沟通/client-comms · 庭审出庭/court · 法律检索/research · 内部管理/admin); reports and bills show per-category subtotals (pure stdlib, zero ML)
+- **Mobile / quick capture** — `log` back-fills a completed stretch (jot on phone, sync at desktop); `quick` starts timing from a single line (`quick case client task…`, e.g. pasted from phone dictation). Voice is supported via phone-dictation transcript into `--note` — no fake on-device ASR
 - **Defensible billing** — start / end / duration / task / linked case / client confirmation hash
 
 ## Install
@@ -74,6 +76,14 @@ python3 timesheet.py confirm --id 1
 
 # 6) Audit replay (verify all records unaltered, audit chain intact)
 python3 timesheet.py audit
+
+# 7) V2 · mobile / quick capture
+# 7a) Back-fill a completed stretch (jot on phone, sync at desktop) with explicit start/end
+python3 timesheet.py log --case 案件001 --client 客户甲 --task 起草合同 \
+  --start "2026-08-30 09:00" --end "2026-08-30 11:30"
+# 7b) One-line start (paste from phone dictation): "case client task…"
+python3 timesheet.py quick --line "案件001 客户甲 会见沟通方案"
+python3 timesheet.py stop   # stop on the same machine when done
 ```
 
 ## Commands
@@ -88,6 +98,8 @@ python3 timesheet.py audit
 | `config` | Set `default_rate` / `vat_rate` / `currency` |
 | `case` | Set case-level rate ceiling / budget / type / cross-border |
 | `confirm` | Generate a confirmation hash for client sign-off |
+| `log` | Back-fill a completed stretch (mobile-first, sync later; explicit start/end) |
+| `quick` | One-line start: `quick case client task…` (mobile / voice-dictation paste) |
 
 ## Compliance cheatsheet
 
@@ -105,8 +117,8 @@ python3 timesheet.py audit
 
 ## Roadmap (from the concept draft)
 
-- **MVP (this repo)**: CLI + SQLite + audit trail + price/tax-separated billing
-- **V2**: voice / mobile + intelligent task categorization
+- **MVP**: CLI + SQLite + audit trail + price/tax-separated billing ✅ (v1.0.0)
+- **V2 (shipped here)**: intelligent task categorization + mobile / quick capture (`log` / `quick` + voice-transcript input) ✅ (v2.0.0)
 - **V3**: client self-service confirmation portal + template bills
 - **V4 (cautious)**: trust / retainer accounting + tax-control integration (requires licensed authorization)
 
@@ -116,7 +128,7 @@ python3 timesheet.py audit
 python3 tests/test_timesheet.py
 ```
 
-11/11 end-to-end tests pass (pure standard library, no pytest needed). CI runs them on Python 3.8 and 3.11.
+15/15 end-to-end tests pass (pure standard library, no pytest needed). CI runs them on Python 3.8 and 3.11.
 
 ## About the author
 
