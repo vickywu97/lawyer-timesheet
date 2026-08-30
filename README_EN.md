@@ -1,0 +1,130 @@
+# lawyer-timesheet · Legal Time-Tracking & Billing CLI (Local-First, Zero-Dependency MVP)
+
+[![CI](https://github.com/vickywu97/lawyer-timesheet/actions/workflows/ci.yml/badge.svg)](https://github.com/vickywu97/lawyer-timesheet/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org)
+[![Zero-dep](https://img.shields.io/badge/deps-zero-brightgreen.svg)](timesheet.py)
+[![中文 README](https://img.shields.io/badge/README-中文-blue)](README.md)
+
+> **✅ Real, runnable artifact (not a mockup)**
+> This repository started as a "project concept draft" and was **implemented into a working tool** — it runs with `python3 timesheet.py`, pure Python standard library + `sqlite3`, no `pip install` required. It is both a real product and a portfolio artifact.
+
+> **⚠️ Disclaimer (read first)**
+> This tool is a **portfolio demonstration**. The time-tracking / billing / tax logic is **illustrative only**:
+> - It does **not** constitute legal advice and does **not** replace a qualified lawyer's judgment.
+> - It never decides whether a fee rate is lawful, and never issues a legal opinion (see "Never does").
+> - Invoices must be issued by a licensed tax-control system; this tool does not issue invoices.
+> - Tax calculations are illustrative; real deployment must comply with the latest *Lawyers Law*, *Measures for the Administration of Lawyer Service Fees (2006)*, and tax regulations.
+
+---
+
+## What this is
+
+`lawyer-timesheet` is the **only "lawyer's everyday productivity tool"** direction in the portfolio: it extends the "lawyer" dimension from evaluation / contract review to **a tool lawyers actually use day-to-day**. It proves you understand both the real pain points of a lawyer's workflow (missed entries, non-auditable records, split tax/invoice) **and compliant product design**.
+
+## Why this cut
+
+- **Local-first / offline / private**: data stays in a local SQLite file (confidentiality per Art. 38 of the *Lawyers Law*).
+- **Zero-dependency, runnable**: only the Python standard library + `sqlite3` — no `pip install`.
+- **Git-friendly audit trail**: every entry is immutable + content-hashed; the `audit` table's hash chain is replayable, proving "this time was spent on X".
+- **China-tax native**: price/tax separation, tax-exempt flag (e.g. legal aid), cross-border withholding-tax (预提所得税) hints.
+- **Engagement-contract aware**: rate-ceiling / budget-threshold breach warnings.
+- **Defensible billing**: start/end/duration/task/linked case / client confirmation hash.
+
+## Features
+
+- **Local-first / offline / private** — data in local SQLite (Art. 38 confidentiality)
+- **Zero-dependency, runnable** — stdlib + sqlite3 only, no `pip install`
+- **Git-friendly audit trail** — immutable entries + content hash; `audit` table hash chain is replayable, proves "this time was on X"
+- **China-tax native** — price/tax separation, tax-exempt flag (e.g. legal aid), cross-border withholding-tax hint
+- **Engagement-contract aware** — rate-ceiling / budget-threshold breach warnings
+- **Defensible billing** — start / end / duration / task / linked case / client confirmation hash
+
+## Install
+
+```bash
+# Option A: run directly (zero install, needs Python 3.8+)
+python3 timesheet.py --help
+
+# Option B: editable install (provides the `lawyer-timesheet` command)
+pip install -e .
+```
+
+## Quick start
+
+```bash
+# 1) Configure default rate (CNY/hour) and VAT rate (illustrative, default 6%)
+python3 timesheet.py config --key default_rate --value 800
+python3 timesheet.py config --key vat_rate --value 0.06
+
+# 2) Set engagement-contract-aware parameters for a case
+python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross
+
+# 3) Track time
+python3 timesheet.py start --case 案件001 --client 客户甲 --task 起草 --note "起诉状初稿"
+python3 timesheet.py stop  --note "完成"
+
+# 4) Review / export
+python3 timesheet.py report --month 2026-08
+python3 timesheet.py export --format csv --month 2026-08 --out 2026-08.csv
+python3 timesheet.py export --format md  --month 2026-08 --out 2026-08账单.md
+
+# 5) Client confirmation (generate a confirmation hash as proof the client accepted the billed time)
+python3 timesheet.py confirm --id 1
+
+# 6) Audit replay (verify all records unaltered, audit chain intact)
+python3 timesheet.py audit
+```
+
+## Commands
+
+| Command | Purpose |
+|---------|---------|
+| `start` | Start timing (`--case/--client/--task` required; `--rate/--note/--exempt` optional) |
+| `stop` | Stop current timing; auto-computes duration / hash / warnings |
+| `report` | Aggregate by case / client (`--month/--case/--client` filters) |
+| `export` | Export csv (open format) or md bill (with disclaimer banner) |
+| `audit` | Replay check: per-record hash + audit-chain integrity |
+| `config` | Set `default_rate` / `vat_rate` / `currency` |
+| `case` | Set case-level rate ceiling / budget / type / cross-border |
+| `confirm` | Generate a confirmation hash for client sign-off |
+
+## Compliance cheatsheet
+
+- *Lawyers Law* Art. 38 (confidentiality) → local-first, data never leaves the machine
+- 2006 *Measures for the Administration of Lawyer Service Fees*: government-guided-price categories + risk-contingent-fee prohibited zones (Art. 11/12: marriage/inheritance/criminal/administrative/state compensation/class action/social insurance/minimum-living subsidy/alimony/labor/work injury, etc.) → **soft hint only, never judges legality**
+- Lawyer service fees are VAT-taxable (default 6% illustrative); legal-aid may be exempt → `--exempt`
+- Cross-border services to overseas clients involve withholding tax (预提所得税) → soft hint
+- Invoices must be issued by a licensed tax-control system
+
+## Never does
+
+- Never decides whether a fee rate is lawful
+- Never issues a legal opinion
+- Never issues invoices / connects to tax-control systems (V4 cautious item — requires licensed authorization, declared non-certified)
+
+## Roadmap (from the concept draft)
+
+- **MVP (this repo)**: CLI + SQLite + audit trail + price/tax-separated billing
+- **V2**: voice / mobile + intelligent task categorization
+- **V3**: client self-service confirmation portal + template bills
+- **V4 (cautious)**: trust / retainer accounting + tax-control integration (requires licensed authorization)
+
+## Testing
+
+```bash
+python3 tests/test_timesheet.py
+```
+
+11/11 end-to-end tests pass (pure standard library, no pytest needed). CI runs them on Python 3.8 and 3.11.
+
+## About the author
+
+Built by **Vicky Wu**, a trilingual (CN/EN/JP) legal-tech practitioner holding **three qualified professional credentials — PRC lawyer, tax agent, and patent attorney** — a rare combination at the intersection of law, tax, and IP. Currently building AI legal-compliance products (e.g. compliance-triangle) and legal-AI evaluation benchmarks (e.g. legal-hallucination-bench). This repo is both a real product and a portfolio artifact demonstrating the ability to (1) reason about law/tax/IP domains, (2) define and quantify AI quality (evaluation / scoring), and (3) ship runnable artifacts.
+
+- LinkedIn: https://www.linkedin.com/in/wuyitong
+- Email: vickywu97@163.com
+
+## License
+
+MIT — see [LICENSE](LICENSE).

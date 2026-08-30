@@ -1,5 +1,13 @@
 # lawyer-timesheet · 律师计时与账单器
 
+[![CI](https://github.com/vickywu97/lawyer-timesheet/actions/workflows/ci.yml/badge.svg)](https://github.com/vickywu97/lawyer-timesheet/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org)
+[![Zero-dep](https://img.shields.io/badge/deps-zero-brightgreen.svg)](timesheet.py)
+[![English README](https://img.shields.io/badge/README-English-blue)](README_EN.md)
+
+> 📘 English version: [README_EN.md](README_EN.md)
+
 > 本地优先、零依赖的中国律师**计时 / 计费 CLI**（作品集演示 artifact）。
 > 由一份「项目构思草稿」落实而来的**可运行**工具——不是虚构示意，是能 `python3 timesheet.py` 跑起来的真东西。
 

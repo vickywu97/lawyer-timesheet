@@ -451,6 +451,7 @@ def build_parser():
         description="律师计时与账单器（本地优先 / 零依赖 / 中国税法原生）",
     )
     p.add_argument("--db", default=DEFAULT_DB, help="SQLite 数据库路径（默认 ./timesheet.db）")
+    p.add_argument("--version", action="version", version="lawyer-timesheet 1.0.0")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("start", help="开始计时")
