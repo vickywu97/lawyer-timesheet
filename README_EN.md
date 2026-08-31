@@ -87,6 +87,55 @@ python3 timesheet.py quick --line "案件001 客户甲 会见沟通方案"
 python3 timesheet.py stop   # stop on the same machine when done
 ```
 
+## Demo (real output)
+
+A real terminal session (zero-install, pure standard library) showing the full loop:
+**config → case (with jurisdiction) → log entries → report (auto-categorization + compliance soft-hints) → audit → client confirmation**.
+
+> Note: the CLI's UI text is in Chinese (a Chinese lawyer's working language). The capture below is a real run; it demonstrates the same behavior shown in the Chinese README.
+
+```bash
+$ python3 timesheet.py config --key default_rate --value 800
+[config] default_rate = 800
+
+$ python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross --jurisdiction 广东省
+[case] 案件001 配置已保存：费率上限=1000.0 预算=50000.0 类型=刑事 跨境=True 地域=广东省
+
+$ python3 timesheet.py log --case 案件001 --client 客户甲 --task 起草合同 --start "2026-08-30 09:00" --end "2026-08-30 11:30" --note "股权转让协议初稿"
+[log] id=1 case=案件001 client=客户甲 task=起草合同 2h30m (2.50h) 价税合计 ¥2,000.00 （不含税 ¥1,886.79 + 税 ¥113.21）
+  ⚠ 风险代理禁区提示：案件类型「刑事」依 2021《关于进一步规范律师服务收费的意见》(司发通〔2021〕87号)(四) 禁止实行或变相实行风险代理
+     （2006《律师服务收费管理办法》仍具框架效力，二者抵触以 2021 意见为准；风险代理收费金额另受 2021 意见(六) 分档上限约束，详见 docs/COMPLIANCE.md。本工具不判断费率合法性，请以最新规定及执业律师意见为准。）
+  ℹ 跨境提示：向境外客户提供跨境应税服务，可能涉及企业所得税源泉扣缴（预提所得税）；以最新税务规定为准。
+  ℹ 地域收费规定提示：办案地【广东省】的政府指导价基准与浮动幅度由该省级价格主管部门会同司法行政部门制定（2006办法第6条）；收费标准须向该市/区县律师协会备案并公示（2021意见(二)）。广东省可能另有本地实施办法与备案标准，请以当地最新规定及执业律师意见为准。
+
+$ python3 timesheet.py log --case 案件001 --client 客户甲 --task 会见沟通 --start "2026-08-30 14:00" --end "2026-08-30 15:20" --note "与当事人确认交易结构"
+[log] id=2 case=案件001 client=客户甲 task=会见沟通 1h20m (1.33h) 价税合计 ¥1,066.67 （不含税 ¥1,006.29 + 税 ¥60.38）
+  （风险代理禁区 / 跨境预提 / 地域收费三类提示同上，此处省略）
+
+$ python3 timesheet.py report --month 2026-08
+# 计时报告 （2026-08）
+## 案件001 / 客户甲
+ id  日期         事项               时长        费率          价税合计  确认  分类
+  1  2026-08-30 起草合同         2.50h      ¥800     ¥2,000.00  —  文书起草
+  2  2026-08-30 会见沟通         1.33h      ¥800     ¥1,066.67  —  客户沟通
+    分类小计：客户沟通 ¥1,066.67 · 文书起草 ¥2,000.00
+    小计：不含税 ¥2,893.08 ＋ 税额 ¥173.59 ＝ 价税合计 ¥3,066.67
+  ⚠ 风险代理禁区提示：案件类型「刑事」依 2021《关于进一步规范律师服务收费的意见》(司发通〔2021〕87号)(四) 禁止实行或变相实行风险代理
+     （2006《律师服务收费管理办法》仍具框架效力，二者抵触以 2021 意见为准；风险代理收费金额另受 2021 意见(六) 分档上限约束，详见 docs/COMPLIANCE.md。本工具不判断费率合法性，请以最新规定及执业律师意见为准。）
+  ℹ 跨境提示：向境外客户提供跨境应税服务，可能涉及企业所得税源泉扣缴（预提所得税）；以最新税务规定为准。
+  ℹ 地域收费规定提示：办案地【广东省】的政府指导价基准与浮动幅度由该省级价格主管部门会同司法行政部门制定（2006办法第6条）；收费标准须向该市/区县律师协会备案并公示（2021意见(二)）。广东省可能另有本地实施办法与备案标准，请以当地最新规定及执业律师意见为准。
+
+=== 合计：不含税 ¥2,893.08 ＋ 税额 ¥173.59 ＝ 价税合计 ¥3,066.67 ===
+
+$ python3 timesheet.py audit
+[audit] OK — 2 条记录内容不可变，审计链完整（2 个操作记录）。
+
+$ python3 timesheet.py confirm --id 1
+[confirm] id=1 确认哈希=82bc8f1ac49b1e38…（客户认可该时段计费的凭证）
+```
+
+> For the full walkthrough, open the [docs site](https://vickywu97.github.io/lawyer-timesheet/).
+
 ## Commands
 
 | Command | Purpose |
