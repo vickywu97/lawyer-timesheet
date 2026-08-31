@@ -56,8 +56,8 @@ pip install -e .
 python3 timesheet.py config --key default_rate --value 800
 python3 timesheet.py config --key vat_rate --value 0.06
 
-# 2) 为案件设「委托合同感知」参数
-python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross
+# 2) 为案件设「委托合同感知」参数（含地域：省/地市另有收费指引时填 jurisdiction）
+python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross --jurisdiction 广东省
 
 # 3) 计时
 python3 timesheet.py start --case 案件001 --client 客户甲 --task 起草 --note "起诉状初稿"
@@ -93,7 +93,7 @@ python3 timesheet.py stop   # 同端结束时 stop 即可
 | `export` | 导出 csv（开放格式）或 md 账单（含免责横幅） |
 | `audit` | 回放校验：每条记录哈希 + 审计链完整性 |
 | `config` | 设置 `default_rate` / `vat_rate` / `currency` |
-| `case` | 设案件级 费率上限 / 预算 / 类型 / 跨境 |
+| `case` | 设案件级 费率上限 / 预算 / 类型 / 跨境 / **地域(`--jurisdiction` 省/市)** |
 | `confirm` | 为客户确认生成确认哈希 |
 | `log` | 补录已完成时段（移动端先记、桌面后同步；显式起止时间） |
 | `quick` | 单行快速起停：`quick 案件 客户 事项…`（移动端 / 语音听写后粘贴） |
@@ -102,12 +102,14 @@ python3 timesheet.py stop   # 同端结束时 stop 即可
 
 - `entries(id, case, client, task, start, end, duration, note, rate, tax_exempt, hash, confirmed, confirm_hash, category)` — `category` 为事项智能归类结果（文书起草 / 客户沟通 / 庭审出庭 / 法律检索 / 内部管理 / 其他）
 - `audit(seq, op, entry_id, at_ts, entry_hash, chain_hash)` — 追加式哈希链（可回放、防篡改）
-- `config(key, value)` / `case_cfg(case, rate_ceiling, budget_threshold, case_type, cross_border)`
+- `config(key, value)` / `case_cfg(case, rate_ceiling, budget_threshold, case_type, cross_border, jurisdiction)`
 
 ## 合规要点速查
 
 - 《律师法》38 条保密 → 本地优先、数据不出本机
-- 2006《律师服务收费管理办法》：政府指导价品类 + 风险代理禁区（第 11/12 条，婚姻 / 继承 / 刑事 / 行政 / 国家赔偿 / 群体性 / 社保 / 低保 / 赡养 / 劳动 / 工伤等）→ **软提示，不判断合法性**
+- 收费监管为**多层级**：2006《律师服务收费管理办法》(发改价格〔2006〕611号) 框架 + 2021《关于进一步规范律师服务收费的意见》(司发通〔2021〕87号) **现行依据** + **省/地市实施办法与市/区县律协备案标准**。风险代理禁区以 **2021 意见(四)** 为准（其范围已涵盖并严于 2006 第 11/12 条，二者抵触以 2021 为准）→ **软提示，不判断合法性**
+- 风险代理收费金额分档上限（2021 意见(六)：标的额 ≤100万≤18% / 100–500万≤15% / 500–1000万≤12% / 1000–5000万≤9% / >5000万≤6%）→ 仅参考速查（`docs/COMPLIANCE.md`），本工具不计算
+- 省 / 地市收费指引 → `case --jurisdiction 省/市` 触发**地域收费规定提示**（2006 第 6 条 + 2021 意见(二)），不内嵌具体费率数字
 - 律师服务费属增值税应税（默认 6% 示意）；法律援助可能免税 → `--exempt`
 - 跨境付境外服务费涉预提所得税 → 软提示
 - 发票须持证税控开具
@@ -117,11 +119,13 @@ python3 timesheet.py stop   # 同端结束时 stop 即可
 - 替用户决定费率是否合法
 - 替用户出具法律意见
 - 替用户开发票 / 对接税控（V4 谨慎项，须资质授权，声明非认证）
+- 内嵌省 / 地市具体收费数字或"本地指引库"（各地标准变动频繁，且 2021 意见(二)要求向市/区县律协备案公示；工具只做分层引用 + 软提示，不替你背书本地细则效力）
 
 ## 路线图（源自构思）
 
 - **MVP**：CLI + SQLite + 审计轨迹 + 价税分离账单 ✅（v1.0.0）
 - **V2（本仓库已落地）**：事项智能归类 + 移动端 / 快速捕获（`log` / `quick` + 语音转录接入）✅（v2.0.0）
+- **V2.1（本仓库已落地）**：省 / 地市收费指引感知（`case --jurisdiction` 地域软提示）+ 风险代理禁区改引 **2021《关于进一步规范律师服务收费的意见》** 为现行依据，并写入分层监管说明（`docs/COMPLIANCE.md`）✅（v2.1.0）
 - **V3**：客户自助确认门户 + 模板账单
 - **V4（谨慎）**：信托 / 保管款会计 + 税控对接（须资质授权）
 

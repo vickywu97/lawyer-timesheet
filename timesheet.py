@@ -24,11 +24,13 @@ from datetime import datetime
 # --------------------------------------------------------------------------- #
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(HERE, "timesheet.db")
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 VAT_RATE_DEFAULT = 0.06  # 现代服务业/法律服务 增值税一般计税 6%（示意）
 CURRENCY = "CNY"
 
-# 风险代理禁区（2006《律师服务收费管理办法》第11、12条，示意性列举，非穷尽）
+# 风险代理禁区：以 2021《关于进一步规范律师服务收费的意见》(司发通〔2021〕87号)(四)
+# 为现行依据，其禁止范围已涵盖并严于 2006《律师服务收费管理办法》第11/12条。
+# 二者抵触的，以 2021 意见为准（该意见末段明定）。以下为示意性列举，非穷尽。
 RISK_FORBIDDEN_TYPES = {
     "婚姻", "继承", "刑事", "行政", "国家赔偿", "群体性",
     "请求给予社会保险待遇", "请求给付最低生活保障", "请求给付赡养费",
@@ -38,7 +40,8 @@ RISK_FORBIDDEN_TYPES = {
 DISCLAIMER = (
     "【免责声明】本工具为作品集演示，计时/计费/税务逻辑均为示意，不构成法律意见，"
     "亦不替代持证税控开具的发票。真实收费与开票须符合《律师法》《律师服务收费管理办法》"
-    "及最新税务规定，并以执业律师判断为准。"
+    "（2006）及《关于进一步规范律师服务收费的意见》（司发通〔2021〕87号，2021）等最新规定，"
+    "并以执业律师判断为准。"
 )
 
 # 事项智能归类（关键词规则表 —— 纯标准库、零 ML / 零依赖；
@@ -101,7 +104,8 @@ CREATE TABLE IF NOT EXISTS case_cfg (
     rate_ceiling     REAL,
     budget_threshold REAL,
     case_type        TEXT DEFAULT '',
-    cross_border     INTEGER DEFAULT 0
+    cross_border     INTEGER DEFAULT 0,
+    jurisdiction     TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_entries_case   ON entries(case_ref);
 CREATE INDEX IF NOT EXISTS idx_entries_client ON entries(client);
@@ -163,10 +167,13 @@ def connect(db_path):
     conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
     conn.execute("INSERT OR IGNORE INTO config(key,value) VALUES('vat_rate',?)", (str(VAT_RATE_DEFAULT),))
     conn.execute("INSERT OR IGNORE INTO config(key,value) VALUES('currency',?)", (CURRENCY,))
-    # 增量迁移：兼容旧库（无 category 列时追加，避免破坏已有数据）
+    # 增量迁移：兼容旧库（无 category / jurisdiction 列时追加，避免破坏已有数据）
     cols = [r[1] for r in conn.execute("PRAGMA table_info(entries)")]
     if "category" not in cols:
         conn.execute("ALTER TABLE entries ADD COLUMN category TEXT DEFAULT ''")
+    ccols = [r[1] for r in conn.execute("PRAGMA table_info(case_cfg)")]
+    if "jurisdiction" not in ccols:
+        conn.execute("ALTER TABLE case_cfg ADD COLUMN jurisdiction TEXT DEFAULT ''")
     conn.commit()
     return conn
 
@@ -204,12 +211,13 @@ def billing(hours, rate, tax_exempt, vat_rate):
 # --------------------------------------------------------------------------- #
 def warn_case(conn, case, client, rate, amount):
     cc = conn.execute(
-        "SELECT rate_ceiling, budget_threshold, case_type, cross_border FROM case_cfg WHERE case_ref=?",
+        "SELECT rate_ceiling, budget_threshold, case_type, cross_border, jurisdiction "
+        "FROM case_cfg WHERE case_ref=?",
         (case,),
     ).fetchone()
     if not cc:
         return
-    ceil, budget, ctype, cross = cc
+    ceil, budget, ctype, cross, jur = cc
     if ceil is not None and rate > ceil:
         print(f"  ⚠ 费率预警：本案费率 {money(rate)}/h 超过约定上限 {money(ceil)}/h（以委托合同为准）")
     if budget is not None:
@@ -220,11 +228,19 @@ def warn_case(conn, case, client, rate, amount):
         if cum > budget:
             print(f"  ⚠ 预算预警：本案累计收费 {money(cum)} 已超过预算阈值 {money(budget)}")
     if ctype and ctype in RISK_FORBIDDEN_TYPES:
-        print(f"  ⚠ 风险代理禁区提示：案件类型「{ctype}」依 2006《律师服务收费管理办法》第11/12条"
-              f"存在风险代理限制；本工具不判断费率合法性，请以最新规定及执业律师意见为准。")
+        print(f"  ⚠ 风险代理禁区提示：案件类型「{ctype}」依 2021《关于进一步规范律师服务收费的意见》"
+              f"(司发通〔2021〕87号)(四) 禁止实行或变相实行风险代理")
+        print(f"     （2006《律师服务收费管理办法》仍具框架效力，二者抵触以 2021 意见为准；"
+              f"风险代理收费金额另受 2021 意见(六) 分档上限约束，详见 docs/COMPLIANCE.md。"
+              f"本工具不判断费率合法性，请以最新规定及执业律师意见为准。）")
     if cross:
         print(f"  ℹ 跨境提示：向境外客户提供跨境应税服务，可能涉及企业所得税源泉扣缴"
               f"（预提所得税）；以最新税务规定为准。")
+    if jur:
+        print(f"  ℹ 地域收费规定提示：办案地【{jur}】的政府指导价基准与浮动幅度由该省级价格主管"
+              f"部门会同司法行政部门制定（2006办法第6条）；收费标准须向该市/区县律师协会备案并"
+              f"公示（2021意见(二)）。{jur}可能另有本地实施办法与备案标准，"
+              f"请以当地最新规定及执业律师意见为准。")
 
 
 # --------------------------------------------------------------------------- #
@@ -460,13 +476,14 @@ def cmd_config(args, conn):
 
 def cmd_case(args, conn):
     conn.execute(
-        "INSERT OR REPLACE INTO case_cfg(case_ref, rate_ceiling, budget_threshold, case_type, cross_border) "
-        "VALUES(?,?,?,?,?)",
-        (args.case, args.rate_ceiling, args.budget, args.type or "", 1 if args.cross else 0),
+        "INSERT OR REPLACE INTO case_cfg(case_ref, rate_ceiling, budget_threshold, case_type, cross_border, jurisdiction) "
+        "VALUES(?,?,?,?,?,?)",
+        (args.case, args.rate_ceiling, args.budget, args.type or "", 1 if args.cross else 0,
+         args.jurisdiction or ""),
     )
     conn.commit()
     print(f"[case] {args.case} 配置已保存：费率上限={args.rate_ceiling} 预算={args.budget} "
-          f"类型={args.type or '—'} 跨境={args.cross}")
+          f"类型={args.type or '—'} 跨境={args.cross} 地域={args.jurisdiction or '—'}")
 
 
 def cmd_confirm(args, conn):
@@ -551,7 +568,7 @@ def build_parser():
         description="律师计时与账单器（本地优先 / 零依赖 / 中国税法原生）",
     )
     p.add_argument("--db", default=DEFAULT_DB, help="SQLite 数据库路径（默认 ./timesheet.db）")
-    p.add_argument("--version", action="version", version="lawyer-timesheet 2.0.0")
+    p.add_argument("--version", action="version", version="lawyer-timesheet 2.1.0")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("start", help="开始计时")
@@ -596,6 +613,7 @@ def build_parser():
     s.add_argument("--budget", type=float, help="预算阈值（元）")
     s.add_argument("--type", help="案件类型（用于风险代理禁区软提示）")
     s.add_argument("--cross", action="store_true", help="标记跨境（预提所得税提示）")
+    s.add_argument("--jurisdiction", help="办案地（省/市，如「广东省」「上海市」），触发地域收费规定提示")
     s.set_defaults(func=cmd_case)
 
     s = sub.add_parser("confirm", help="为客户确认生成确认哈希")

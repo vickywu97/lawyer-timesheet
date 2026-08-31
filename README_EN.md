@@ -59,8 +59,9 @@ pip install -e .
 python3 timesheet.py config --key default_rate --value 800
 python3 timesheet.py config --key vat_rate --value 0.06
 
-# 2) Set engagement-contract-aware parameters for a case
-python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross
+# 2) Set engagement-contract-aware parameters for a case (add --jurisdiction when the
+#    province/city has its own fee guidelines)
+python3 timesheet.py case --case 案件001 --rate-ceiling 1000 --budget 50000 --type 刑事 --cross --jurisdiction "Guangdong Province"
 
 # 3) Track time
 python3 timesheet.py start --case 案件001 --client 客户甲 --task 起草 --note "起诉状初稿"
@@ -96,7 +97,7 @@ python3 timesheet.py stop   # stop on the same machine when done
 | `export` | Export csv (open format) or md bill (with disclaimer banner) |
 | `audit` | Replay check: per-record hash + audit-chain integrity |
 | `config` | Set `default_rate` / `vat_rate` / `currency` |
-| `case` | Set case-level rate ceiling / budget / type / cross-border |
+| `case` | Set case-level rate ceiling / budget / type / cross-border / **jurisdiction (province/city)** |
 | `confirm` | Generate a confirmation hash for client sign-off |
 | `log` | Back-fill a completed stretch (mobile-first, sync later; explicit start/end) |
 | `quick` | One-line start: `quick case client task…` (mobile / voice-dictation paste) |
@@ -104,7 +105,9 @@ python3 timesheet.py stop   # stop on the same machine when done
 ## Compliance cheatsheet
 
 - *Lawyers Law* Art. 38 (confidentiality) → local-first, data never leaves the machine
-- 2006 *Measures for the Administration of Lawyer Service Fees*: government-guided-price categories + risk-contingent-fee prohibited zones (Art. 11/12: marriage/inheritance/criminal/administrative/state compensation/class action/social insurance/minimum-living subsidy/alimony/labor/work injury, etc.) → **soft hint only, never judges legality**
+- Lawyer-fee regulation is **multi-layered**: the 2006 *Measures for the Administration of Lawyer Service Fees* (NDRC & MoJ Order No. 611) framework + the **2021 *Opinions on Further Regulating Lawyer Service Fees* (SFT/NDRC/SAMR, 司发通〔2021〕87号) as the current controlling document** + provincial/municipal implementing rules & city/district bar-association filing standards. The risk-contingent-fee prohibited zone is governed by **2021 Opinions (4)** (its scope already covers and is stricter than 2006 Art. 11/12; where they conflict, the 2021 Opinions prevail) → **soft hint only, never judges legality**
+- Risk-contingent-fee amount caps (2021 Opinions (6): ≤18% for <¥1M / ≤15% for ¥1–5M / ≤12% for ¥5–10M / ≤9% for ¥10–50M / ≤6% for >¥50M of the subject amount) → reference only (`docs/COMPLIANCE.md`); the tool does not compute compliance (it does not collect the subject amount)
+- Provincial / municipal fee guidelines → `case --jurisdiction "Province/City"` triggers a **local-rule hint** (2006 Art. 6 + 2021 Opinions (2)); embeds no specific provincial fee numbers
 - Lawyer service fees are VAT-taxable (default 6% illustrative); legal-aid may be exempt → `--exempt`
 - Cross-border services to overseas clients involve withholding tax (预提所得税) → soft hint
 - Invoices must be issued by a licensed tax-control system
@@ -114,11 +117,13 @@ python3 timesheet.py stop   # stop on the same machine when done
 - Never decides whether a fee rate is lawful
 - Never issues a legal opinion
 - Never issues invoices / connects to tax-control systems (V4 cautious item — requires licensed authorization, declared non-certified)
+- Never embeds specific provincial/municipal fee numbers or a "local guideline library" (standards change frequently, and 2021 Opinions (2) require city/district bar-association filing; the tool only does layered citation + soft hints, and never endorses the effect of local rules for you)
 
 ## Roadmap (from the concept draft)
 
 - **MVP**: CLI + SQLite + audit trail + price/tax-separated billing ✅ (v1.0.0)
 - **V2 (shipped here)**: intelligent task categorization + mobile / quick capture (`log` / `quick` + voice-transcript input) ✅ (v2.0.0)
+- **V2.1 (shipped here)**: provincial/municipal fee-guideline awareness (`case --jurisdiction` local-rule hint) + risk-contingent-fee prohibited zone re-based on the **2021 Opinions** as the current controlling document, with a layered-regulation write-up (`docs/COMPLIANCE.md`) ✅ (v2.1.0)
 - **V3**: client self-service confirmation portal + template bills
 - **V4 (cautious)**: trust / retainer accounting + tax-control integration (requires licensed authorization)
 
@@ -128,7 +133,7 @@ python3 timesheet.py stop   # stop on the same machine when done
 python3 tests/test_timesheet.py
 ```
 
-15/15 end-to-end tests pass (pure standard library, no pytest needed). CI runs them on Python 3.8 and 3.11.
+17/17 end-to-end tests pass (pure standard library, no pytest needed). CI runs them on Python 3.8 and 3.11.
 
 ## About the author
 

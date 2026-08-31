@@ -12,7 +12,8 @@
 | 零依赖 | 仅 Python 标准库 + sqlite3，无需 `pip install` |
 | 审计轨迹 | 每条记录不可变 + 内容哈希；`audit` 表哈希链可回放，证明「这段时间在干 X」 |
 | 中国税法原生 | 价税分离、免税标记（如法律援助）、跨境预提所得税提示 |
-| 委托合同感知 | 费率上限 / 预算阈值超阈预警；2006《律师服务收费管理办法》风险代理禁区软提示 |
+| 委托合同感知 | 费率上限 / 预算阈值超阈预警；风险代理禁区软提示（现行依据：2021《进一步规范律师服务收费的意见》意见(四)）|
+| 省 / 地市收费指引感知（V2.1） | `case --jurisdiction 省/市` 触发地域收费规定提示（2006 第 6 条 + 2021 意见(二)），不内嵌具体费率数字 |
 | 事项智能归类（V2） | 关键词规则表自动打业务类别（文书起草/客户沟通/庭审出庭/法律检索/内部管理），报告按类小计 |
 | 移动端 / 快速捕获（V2） | `log` 补录已完成时段、`quick` 单行起停；语音以手机听写转录文本入 note 接入 |
 | 可辩护账单 | 开始 / 结束 / 时长 / 事项 / 关联案件 / 客户确认哈希 |
@@ -45,11 +46,11 @@ python3 timesheet.py audit
 ### 核心说明
 - [README.md（中文）](https://github.com/vickywu97/lawyer-timesheet/blob/main/README.md) — 特性、命令一览、数据模型、合规要点、永远不做
 - [README_EN.md（英文）](https://github.com/vickywu97/lawyer-timesheet/blob/main/README_EN.md) — 面向国际招聘方的英文版
-- [RELEASE_NOTES.md](https://github.com/vickywu97/lawyer-timesheet/blob/main/RELEASE_NOTES.md) — v1.0.0 / v2.0.0 发布说明
+- [RELEASE_NOTES.md](https://github.com/vickywu97/lawyer-timesheet/blob/main/RELEASE_NOTES.md) — v1.0.0 / v2.0.0 / v2.1.0 发布说明
 - [docs/COMPLIANCE.md](https://github.com/vickywu97/lawyer-timesheet/blob/main/docs/COMPLIANCE.md) — 合规设计 + 边界声明
 
 ### 测试与工程
-- 端到端测试 **15/15 通过**（`python3 tests/test_timesheet.py`，纯标准库、无需 pytest）
+- 端到端测试 **17/17 通过**（`python3 tests/test_timesheet.py`，纯标准库、无需 pytest）
 - CI：每次 push/PR 在 **Python 3.8 / 3.11** 跑全量测试（[ci.yml](https://github.com/vickywu97/lawyer-timesheet/blob/main/.github/workflows/ci.yml)）
 
 ---

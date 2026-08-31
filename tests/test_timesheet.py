@@ -131,6 +131,25 @@ class TestTimesheet(unittest.TestCase):
         self.assertIn("风险代理禁区", r.stdout)    # 刑事 ∈ 禁区
         self.assertIn("预提所得税", r.stdout)      # 跨境提示
 
+    # ---- 地域收费规定（省/地市指引）----
+    def test_jurisdiction_hint(self):
+        run("case", "--case", "G1", "--type", "刑事", "--jurisdiction", "广东省", db=self.db)
+        run("start", "--case", "G1", "--client", "K9", "--task", "辩护",
+            "--rate", "800", db=self.db)
+        r = run("stop", db=self.db)
+        self.assertIn("地域收费规定提示", r.stdout)   # 设了 jurisdiction 才提示
+        self.assertIn("广东省", r.stdout)
+        self.assertIn("2006办法第6条", r.stdout)      # 省级制定指导价基准
+        self.assertIn("2021意见(二)", r.stdout)       # 市/区县律协备案公示
+        self.assertIn("风险代理禁区", r.stdout)        # 刑事仍触发禁区
+
+    def test_jurisdiction_absent_no_hint(self):
+        # 未设 jurisdiction 时不打印地域提示
+        run("start", "--case", "N1", "--client", "K0", "--task", "x",
+            "--rate", "800", db=self.db)
+        r = run("stop", db=self.db)
+        self.assertNotIn("地域收费规定提示", r.stdout)
+
     def test_budget_warning(self):
         # 预算阈值设得极小（0.001 元），即使亚秒级计时也能触发预警
         run("case", "--case", "B1", "--budget", "0.001", db=self.db)
